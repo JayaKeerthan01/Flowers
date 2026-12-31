@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useLoader } from '@react-three/fiber'
 import * as THREE from 'three'
-import { rng, heightAt, PATH } from '../world/terrain'
+import { rng, heightAt, PATH, zoneAt } from '../world/terrain'
 import { windUniforms, windGLSL } from '../shaders/wind'
 import { FOG } from '../world/Landscape'
 import { tod } from './tod'
@@ -21,19 +21,16 @@ export default function DayNightFlowers({ count = 950 + HERO * 2, from = 0.165, 
   const tex = useLoader(THREE.TextureLoader, '/night/daynight-atlas.png')
   const mesh = useMemo(() => {
     tex.colorSpace = THREE.SRGBColorSpace
-    tex.anisotropy = 8
+    tex.anisotropy = 4
     const R = rng(4242), g = new THREE.InstancedBufferGeometry()
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0]), 3))
     g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2))
     g.setIndex([0, 1, 2, 0, 2, 3])
     const iPos = new Float32Array(count * 4), iA = new Float32Array(count * 4), iB = new Float32Array(count * 4), iK = new Float32Array(count * 4)
     const a = new THREE.Vector3(), b = new THREE.Vector3()
-    const tot = KINDS.reduce((s, k) => s + k[1], 0)
+    const kindByName = Object.fromEntries(KINDS.map((k) => [k[0], k]))
     const rect = (r) => [r.u0, 1 - r.v1, r.u1 - r.u0, r.v1 - r.v0]       // texture rows are flipped
     for (let i = 0; i < count; i++) {
-      let pick = R() * tot, k = 0
-      while (pick > KINDS[k][1]) pick -= KINDS[k++][1]
-      const [name, , [s0, s1], lift] = KINDS[k], at = ATLAS[name]
       let x, z, big = 1
       if (i < HERO * 2) {           // the bouquets the camera orbits: a tight, slightly larger cluster
         const C = arcCentre(ARCS[i < HERO ? 0 : 1]), an = R() * Math.PI * 2, rr = Math.sqrt(R()) * 0.75
@@ -41,9 +38,21 @@ export default function DayNightFlowers({ count = 950 + HERO * 2, from = 0.165, 
       } else {
         const u = from + R() * (to - from)
         PATH.getPointAt(u, a); PATH.getTangentAt(u, b)
-        const side = (R() < 0.5 ? -1 : 1) * (0.5 + Math.pow(R(), 1.8) * 6.5)
+        const side = (R() < 0.5 ? -1 : 1) * (2.8 + Math.pow(R(), 1.55) * 8.5)
         x = a.x - b.z * side + (R() - 0.5) * 0.5; z = a.z + b.x * side + (R() - 0.5) * 0.5
       }
+      // match each glowing day/night flower strictly to its 12-slice garden
+      const zone = zoneAt(x, z)
+      let name
+      if (zone === 'roses') name = 'rose'
+      else if (zone === 'sunflowers' || zone === 'marigolds') name = 'marigold'
+      else if (zone === 'lilies') name = R() < 0.6 ? 'lotus' : 'mogra'
+      else if (zone === 'tulips') name = 'tulip'
+      else if (zone === 'lavender' || zone === 'iris' || zone === 'cornflowers') name = 'lavender'
+      else if (zone === 'poppies') name = 'ranunculus'
+      else if (zone === 'cosmos') name = 'peony'
+      else name = R() < 0.5 ? 'mogra' : 'ranunculus'
+      const [, , [s0, s1], lift] = kindByName[name], at = ATLAS[name]
       iPos.set([x, heightAt(x, z) + lift * (0.6 + R() * 0.8), z, (s0 + R() * (s1 - s0)) * big], i * 4)
       iA.set(rect(at.day), i * 4); iB.set(rect(at.night), i * 4)
       iK.set([at.aspect, R(), name === 'leaves' ? 0.6 : 1, R() < 0.5 ? -1 : 1], i * 4)

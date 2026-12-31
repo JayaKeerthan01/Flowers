@@ -1,14 +1,14 @@
 import { useMemo } from 'react'
 import * as THREE from 'three'
-import { rng, heightAt, PATH } from '../world/terrain'
+import { rng, heightAt, PATH, edgeMargin } from '../world/terrain'
 import { windUniforms, windGLSL } from '../shaders/wind'
 import { SUN, FOG } from '../world/Landscape'
 
 /** a dense, natural meadow for the stretch the camera walks through: thin curved blades growing in tufts,
  *  each with its own shade (fresh, yellow-green, blue-green, some dry straw), dark at the roots and glowing when backlit */
-export default function RealGrass({ blades = 200000, from = 0.12, to = 0.32, width = 9 }) {
+export default function RealGrass({ blades = 90000, from = 0.12, to = 0.34, width = 10 }) {
   const mesh = useMemo(() => {
-    const SEG = 6, pos = [], idx = []
+    const SEG = 3, pos = [], idx = []
     for (let i = 0; i <= SEG; i++) { const k = i / SEG; pos.push(-0.5, k, 0, 0.5, k, 0) }
     for (let i = 0; i < SEG; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2)
     const g = new THREE.InstancedBufferGeometry()
@@ -18,14 +18,15 @@ export default function RealGrass({ blades = 200000, from = 0.12, to = 0.32, wid
     const aRoot = new Float32Array(blades * 4), aShape = new Float32Array(blades * 4)
     const a = new THREE.Vector3(), b = new THREE.Vector3()
     let n = 0
-    while (n < blades) {
-      // a tuft: 6-16 blades from one spot, leaning outward
+    for (let tries = 0; n < blades && tries < blades * 2; tries++) {
+      // a tuft: 6-14 blades from one spot, leaning outward — kept off the stone walkway
       const u = from + R() * (to - from)
       PATH.getPointAt(u, a); PATH.getTangentAt(u, b)
       const side = (R() - 0.5) * 2 * width
       const tx = a.x - b.z * side, tz = a.z + b.x * side
+      if (edgeMargin(tx, tz) < 0.05) continue
       const tuftH = 0.22 + Math.pow(R(), 1.3) * 0.38, kind = R()
-      const m = 6 + Math.floor(R() * 11)
+      const m = 6 + Math.floor(R() * 9)
       for (let j = 0; j < m && n < blades; j++, n++) {
         const ang = R() * Math.PI * 2, rr = Math.sqrt(R()) * 0.07
         const x = tx + Math.cos(ang) * rr, z = tz + Math.sin(ang) * rr

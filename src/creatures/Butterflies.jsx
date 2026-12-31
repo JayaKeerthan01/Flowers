@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { heightAt, rng, PATH } from '../world/terrain'
+import { heightAt, rng } from '../world/terrain'
 import { live } from '../store'
 
 // CPU copy of the GPU wind (shaders/wind.js) so a landed butterfly rides its swaying flower
@@ -14,12 +14,16 @@ export function windJS(x, z, k, flex, t) {
 }
 
 const PATTERNS = [
-  { base: '#f7d21e', edge: '#7a5a08', spots: '#fff6b0', vein: '#a07a10' }, // yellow
-  { base: '#f28a1c', edge: '#1a1208', spots: '#ffffff', vein: '#2a1a08' }, // orange
-  { base: '#3f8cf0', edge: '#0d1a3a', spots: '#bfe0ff', vein: '#173a7a' }, // blue
-  { base: '#f6f2ea', edge: '#3a3a3a', spots: '#222222', vein: '#9a9a9a' }, // white
-  { base: '#f58cc0', edge: '#5a1a3a', spots: '#ffe0f0', vein: '#8a2a5a' }, // pink
-  { base: '#a86ae0', edge: '#2a1040', spots: '#f0d8ff', vein: '#4a2a7a' }, // violet
+  { base: '#f7d21e', edge: '#7a5a08', spots: '#fff6b0', vein: '#a07a10' }, // 0: Golden Swallowtail
+  { base: '#f28a1c', edge: '#1a1208', spots: '#ffffff', vein: '#2a1a08' }, // 1: Monarch
+  { base: '#2c8ff8', edge: '#0a1638', spots: '#c8e8ff', vein: '#123678' }, // 2: Blue Morpho
+  { base: '#faf6ee', edge: '#343434', spots: '#222222', vein: '#9a9a9a' }, // 3: Cabbage White
+  { base: '#f584ba', edge: '#5a1638', spots: '#ffe4f2', vein: '#8a2456' }, // 4: Rose Gossamer
+  { base: '#9e66e6', edge: '#2a0e44', spots: '#f0d8ff', vein: '#4a247a' }, // 5: Violet Emperor
+  { base: '#6ee0b8', edge: '#144438', spots: '#e6fff5', vein: '#1e6e58' }, // 6: Emerald Luna
+  { base: '#ff6e5e', edge: '#4a1210', spots: '#fff0d8', vein: '#8a241c' }, // 7: Sunset Coral
+  { base: '#38c8d8', edge: '#0d3642', spots: '#d6fbff', vein: '#186a7c' }, // 8: Turquoise Peacock
+  { base: '#c4a2f5', edge: '#3a2460', spots: '#ffffff', vein: '#6444a0' }, // 9: Lavender Dream
 ]
 
 function wingTexture(p) {
@@ -65,23 +69,43 @@ function wingTexture(p) {
   return t
 }
 
+// Shared geometries & cached pattern materials so 18 butterflies don't allocate 18 textures/materials/geometries
+const SHARED_WING_GEO = (() => {
+  const g = new THREE.PlaneGeometry(1, 1)
+  g.translate(0.5, 0, 0) // hinge at the body
+  g.rotateX(Math.PI / 2) // forewing toward the head (+z)
+  return g
+})()
+const SHARED_BODY_GEO = new THREE.CapsuleGeometry(0.035, 0.32, 3, 6)
+const SHARED_BODY_MAT = new THREE.MeshStandardMaterial({ color: '#2a2018', roughness: 0.8 })
+const SHARED_ANT_GEO = new THREE.CylinderGeometry(0.004, 0.004, 0.22, 3)
+const SHARED_ANT_MAT = new THREE.MeshBasicMaterial({ color: '#1a1410' })
+const WING_MAT_CACHE = new Map()
+function getWingMat(idx) {
+  const key = idx % PATTERNS.length
+  if (!WING_MAT_CACHE.has(key)) {
+    const tex = wingTexture(PATTERNS[key])
+    WING_MAT_CACHE.set(key, new THREE.MeshStandardMaterial({
+      map: tex, emissiveMap: tex, emissive: '#ffffff', emissiveIntensity: 0.45,
+      transparent: true, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.6,
+    }))
+  }
+  return WING_MAT_CACHE.get(key)
+}
+
 function Butterfly({ seed, home }) {
-  const root = useRef(), lw = useRef(), rw = useRef(), body = useRef()
-  const p = PATTERNS[seed % PATTERNS.length]
-  const tex = useMemo(() => wingTexture(p), [p])
-  const wingGeo = useMemo(() => {
-    const g = new THREE.PlaneGeometry(1, 1)
-    g.translate(0.5, 0, 0) // hinge at the body
-    g.rotateX(Math.PI / 2) // forewing toward the head (+z)
-    return g
-  }, [])
+  const root = useRef(), lw = useRef(), rw = useRef()
+  const mat = useMemo(() => getWingMat(seed), [seed])
   const st = useMemo(() => {
     const R = rng(seed * 13 + 1)
-    const start = PATH.getPointAt(home)
+    const ang = home * Math.PI * 2
+    const rad = 5 + R() * 22
+    const sx = Math.cos(ang) * rad, sz = Math.sin(ang) * rad
     return {
-      R, state: 'fly', timer: 4 + R() * 8, pos: new THREE.Vector3(start.x + (R() - 0.5) * 10, heightAt(start.x, start.z) + 1.5, start.z + (R() - 0.5) * 10),
+      R, state: 'fly', timer: 3 + R() * 7,
+      pos: new THREE.Vector3(sx, heightAt(sx, sz) + 1.4, sz),
       vel: new THREE.Vector3(R() - 0.5, 0, R() - 0.5), target: new THREE.Vector3(), flower: null, phase: R() * 10,
-      speed: 0.7 + R() * 0.6, freq: 8 + R() * 5, size: 0.11 + R() * 0.06, home,
+      speed: 0.72 + R() * 0.65, freq: 7.5 + R() * 5.5, size: 0.1 + R() * 0.085, home,
     }
   }, [seed, home])
   const { camera } = useThree()
@@ -169,20 +193,13 @@ function Butterfly({ seed, home }) {
     rw.current.rotation.z = -lw.current.rotation.z
   })
 
-  const mat = useMemo(() => new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: '#ffffff', emissiveIntensity: 0.45, transparent: true, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.6 }), [tex])
   return (
     <group ref={root} scale={st.size * 1.15}>
-      <group ref={lw}><mesh geometry={wingGeo} material={mat} scale={[0.5, 1, 0.5]} castShadow /></group>
-      <group ref={rw}><mesh geometry={wingGeo} material={mat} scale={[-0.5, 1, 0.5]} castShadow /></group>
-      <mesh ref={body} rotation-x={Math.PI / 2}>
-        <capsuleGeometry args={[0.035, 0.32, 4, 8]} />
-        <meshStandardMaterial color="#2a2018" roughness={0.8} />
-      </mesh>
+      <group ref={lw}><mesh geometry={SHARED_WING_GEO} material={mat} scale={[0.5, 1, 0.5]} /></group>
+      <group ref={rw}><mesh geometry={SHARED_WING_GEO} material={mat} scale={[-0.5, 1, 0.5]} /></group>
+      <mesh geometry={SHARED_BODY_GEO} material={SHARED_BODY_MAT} rotation-x={Math.PI / 2} />
       {[-1, 1].map((s) => (
-        <mesh key={s} position={[s * 0.03, 0.05, 0.2]} rotation={[-0.9, 0, s * 0.35]}>
-          <cylinderGeometry args={[0.004, 0.004, 0.22, 3]} />
-          <meshBasicMaterial color="#1a1410" />
-        </mesh>
+        <mesh key={s} geometry={SHARED_ANT_GEO} material={SHARED_ANT_MAT} position={[s * 0.03, 0.05, 0.2]} rotation={[-0.9, 0, s * 0.35]} />
       ))}
     </group>
   )

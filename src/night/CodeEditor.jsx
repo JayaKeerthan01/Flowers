@@ -91,21 +91,26 @@ export function CodeEditor() {
   )
 }
 
+let _lastEdKey = ''
 export function updateEditor(t) {
   const code = document.getElementById('code')
   if (!code) return
   let k = 0
   for (let i = 0; i < SNIPS.length; i++) if (t >= SNIPS[i].t0) k = i
   const S = SNIPS[k]
-  document.getElementById('tabs').innerHTML = SNIPS.slice(Math.max(0, k - 3), k + 1).map((s) => `<div class="${s === S ? 'on' : 'done'}">${s.file}</div>`).join('')
   const n = Math.floor(S.chars * Math.min(1, Math.max(0, (t - S.t0) / (S.t1 - S.t0))))
+  const blinkOn = n < S.chars || Math.floor(t * 2.4) % 2 === 0
+  const key = `${k}:${n}:${blinkOn ? 1 : 0}`
+  if (key === _lastEdKey) return
+  _lastEdKey = key
+  document.getElementById('tabs').innerHTML = SNIPS.slice(Math.max(0, k - 3), k + 1).map((s) => `<div class="${s === S ? 'on' : 'done'}">${s.file}</div>`).join('')
   let left = n, html = ''
   for (const [c, v] of S.tok) {
     if (left <= 0) break
     const part = [...v].slice(0, left).join(''); left -= [...v].length
     html += c ? `<span class="${c}">${esc(part)}</span>` : esc(part)
   }
-  const blink = n < S.chars || Math.floor(t * 2.4) % 2 === 0 ? '<span class="cur"></span>' : ''
+  const blink = blinkOn ? '<span class="cur"></span>' : ''
   const lines = (html + blink).split('\n')
   const VIS = 9, first = Math.max(0, lines.length - VIS)
   code.innerHTML = lines.slice(first).map((l, i) => `<div class="ln"><span class="n">${first + i + 1}</span><span>${l}</span></div>`).join('')

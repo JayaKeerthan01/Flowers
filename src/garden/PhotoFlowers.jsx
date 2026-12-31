@@ -14,7 +14,7 @@ import { useLoader } from '@react-three/fiber'
 import * as THREE from 'three'
 import atlas from '../garden-atlas.json'
 import { windUniforms, windGLSL } from '../shaders/wind'
-import { rng, noise2, heightAt, distToPathFast, PATH } from '../world/terrain'
+import { rng, noise2, heightAt, zoneAt, edgeMargin, SECTOR, GARDENS } from '../world/terrain'
 import { SUN, FOG } from '../world/Landscape'
 import { setHeads } from '../store'
 
@@ -30,60 +30,68 @@ const COSMOS = ['cosmos_pink', 'cosmos_magenta', 'cosmos_white', 'cosmos_lavende
 // card height range (m) for full-plant sprites, tuned so their flower heads match the head sprites
 const PLANT_H = { poppy_peach: [0.75, 1.05], poppy_crimson: [0.44, 0.6], bud_peach: [0.42, 0.6], bud_scarlet: [0.55, 0.8], bud_cosmos: [0.62, 0.92] }
 
-const QUALITY = { low: { flowers: 9000, leaves: 5000 }, medium: { flowers: 16000, leaves: 9000 }, high: { flowers: 24000, leaves: 13000 } }
+const QUALITY = { low: { flowers: 1800, leaves: 900 }, medium: { flowers: 3000, leaves: 1400 }, high: { flowers: 4200, leaves: 2000 } }
 
 const fogNear = FOG.near.toFixed(1), fogFar = FOG.far.toFixed(1)
-const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 
 /* ------------------------------------------------------------------ planting */
 function plantGarden(q) {
   const R = rng(2024)
-  const pts = PATH.getSpacedPoints(500)
   const cards = [], stems = [], heads = []
   const card = (o) => cards.push(o)
 
-  // flowers: sampled around random points of the path, so they are densest where the camera goes
+  const poppyStart = GARDENS.poppies.index * SECTOR
+  const cosmosStart = GARDENS.cosmos.index * SECTOR
+  const half = Math.floor(q.flowers * 0.5)
+
+  // Poppies ONLY inside the "poppies" slice (zero stray cosmos or other flowers!)
   let tries = 0
-  while (cards.length < q.flowers && tries++ < q.flowers * 14) {
-    const p = pts[Math.floor(R() * pts.length)]
-    const a = R() * Math.PI * 2, r = 0.3 + Math.pow(R(), 1.6) * 44
-    const x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r
-    const dp = distToPathFast(x, z)
-    if (dp < 0.5) continue
-    // species drifts: poppies and cosmos each grow in their own soft patches
-    const fp = noise2(x * 0.085 + 11.3, z * 0.085 - 4.1), fc = noise2(x * 0.085 - 27.7, z * 0.085 + 19.2)
-    const wp = smooth(0.38, 0.62, fp), wc = smooth(0.4, 0.64, fc)
-    if (R() > Math.max(wp, wc) * 0.88 + 0.1) continue
+  while (cards.length < half && tries++ < half * 10) {
+    const ang = poppyStart + R() * SECTOR
+    const rad = 7 + Math.pow(R(), 0.78) * 56
+    const x = Math.cos(ang) * rad, z = Math.sin(ang) * rad
+    if (zoneAt(x, z) !== 'poppies') continue
+    const margin = edgeMargin(x, z)
+    if (margin < 0.45) continue
     const y = heightAt(x, z)
-    const near = dp < 1.6 ? 0.72 : 1 // keep the way ahead open
+    const near = margin < 1.3 ? 0.8 : 1
     const bright = 0.9 + R() * 0.16
-    const isPoppy = R() < wp / (wp + wc + 1e-5)
-    if (isPoppy) {
-      const pal = noise2(x * 0.045 + 5, z * 0.045 + 9) < 0.47 ? POPPY.red : POPPY.warm
-      const roll = R()
-      if (roll < 0.3) {
-        const n = pal.plants[Math.floor(R() * pal.plants.length)], hr = PLANT_H[n]
+    const pal = noise2(x * 0.06 + 5, z * 0.06 + 9) < 0.5 ? POPPY.red : POPPY.warm
+    const roll = R()
+    if (roll < 0.3) {
+      const n = pal.plants[Math.floor(R() * pal.plants.length)], hr = PLANT_H[n]
+      card({ s: SPR[n], x, y, z, h: (hr[0] + R() * (hr[1] - hr[0])) * near, bright, yaw: (R() - 0.5) * 0.5 })
+    } else if (roll < 0.48) {
+      const n = pal.buds[Math.floor(R() * pal.buds.length)]
+      if (SPR[n].kind === 'plant') {
+        const hr = PLANT_H[n]
         card({ s: SPR[n], x, y, z, h: (hr[0] + R() * (hr[1] - hr[0])) * near, bright, yaw: (R() - 0.5) * 0.5 })
-      } else if (roll < 0.48) {
-        const n = pal.buds[Math.floor(R() * pal.buds.length)]
-        if (SPR[n].kind === 'plant') {
-          const hr = PLANT_H[n]
-          card({ s: SPR[n], x, y, z, h: (hr[0] + R() * (hr[1] - hr[0])) * near, bright, yaw: (R() - 0.5) * 0.5 })
-        } else headOnStem(n, x, y, z, 0.38 + R() * 0.34, 0.13 + R() * 0.05, bright, 'poppy')
-      } else {
-        const n = pal.heads[Math.floor(R() * pal.heads.length)]
-        headOnStem(n, x, y, z, (0.42 + R() * 0.42) * near, 0.21 + R() * 0.08, bright, 'poppy')
-      }
+      } else headOnStem(n, x, y, z, 0.38 + R() * 0.34, 0.13 + R() * 0.05, bright, 'poppy')
     } else {
-      if (R() < 0.15) {
-        const hr = PLANT_H.bud_cosmos
-        card({ s: SPR.bud_cosmos, x, y, z, h: (hr[0] + R() * (hr[1] - hr[0])) * near, bright, yaw: (R() - 0.5) * 0.5 })
-      } else {
-        // each patch has a dominant colour, with a few others mixed through it
-        const dom = Math.floor(noise2(x * 0.05 - 3, z * 0.05 + 17) * 3.999 + 0.0001) % 4
-        const n = COSMOS[R() < 0.7 ? dom : Math.floor(R() * 4)]
-        headOnStem(n, x, y, z, (0.58 + R() * 0.42) * near, 0.19 + R() * 0.07, bright, 'cosmos')
-      }
+      const n = pal.heads[Math.floor(R() * pal.heads.length)]
+      headOnStem(n, x, y, z, (0.42 + R() * 0.42) * near, 0.21 + R() * 0.08, bright, 'poppy')
+    }
+  }
+
+  // Cosmos ONLY inside the "cosmos" slice (zero stray poppies or other flowers!)
+  tries = 0
+  while (cards.length < q.flowers && tries++ < half * 10) {
+    const ang = cosmosStart + R() * SECTOR
+    const rad = 7 + Math.pow(R(), 0.78) * 56
+    const x = Math.cos(ang) * rad, z = Math.sin(ang) * rad
+    if (zoneAt(x, z) !== 'cosmos') continue
+    const margin = edgeMargin(x, z)
+    if (margin < 0.45) continue
+    const y = heightAt(x, z)
+    const near = margin < 1.3 ? 0.8 : 1
+    const bright = 0.9 + R() * 0.16
+    if (R() < 0.15) {
+      const hr = PLANT_H.bud_cosmos
+      card({ s: SPR.bud_cosmos, x, y, z, h: (hr[0] + R() * (hr[1] - hr[0])) * near, bright, yaw: (R() - 0.5) * 0.5 })
+    } else {
+      const dom = Math.floor(noise2(x * 0.06 - 3, z * 0.06 + 17) * 3.999 + 0.0001) % 4
+      const n = COSMOS[R() < 0.65 ? dom : Math.floor(R() * 4)]
+      headOnStem(n, x, y, z, (0.58 + R() * 0.42) * near, 0.19 + R() * 0.07, bright, 'cosmos')
     }
   }
 
@@ -93,25 +101,24 @@ function plantGarden(q) {
     const lx = Math.cos(la) * lm, lz = Math.sin(la) * lm
     const flex = 0.16 * (H / 0.8)
     const w = (s.w >= s.h ? D : (D * s.w) / s.h), h = (s.w >= s.h ? (D * s.h) / s.w : D)
-    const squash = type === 'cosmos' ? 0.78 + R() * 0.22 : 1 // cosmos faces seen a little from the side
+    const squash = type === 'cosmos' ? 0.78 + R() * 0.22 : 1
     card({ s, x, y, z, w, h: h * squash, head: true, H, lx, lz, flex, bright, roll: (R() - 0.5) * (type === 'cosmos' ? 0.6 : 0.25) })
     stems.push({ x, y, z, H, lx, lz, flex, thick: type === 'cosmos' ? 0.0055 : 0.0075, tint: 0.85 + R() * 0.25 })
-    if (distToPathFast(x, z) < 12) heads.push({ x: x + lx, y: y + H, z: z + lz, type, s: flex / 0.16 })
+    if (Math.hypot(x, z) < 30) heads.push({ x: x + lx, y: y + H, z: z + lz, type, s: flex / 0.16 })
   }
 
-  // foliage: poppy leaves under poppies, feathery cosmos leaves under cosmos, broad leaves between
+  // Matching foliage strictly inside poppies & cosmos slices
   const nFlowers = cards.length
   tries = 0
   while (cards.length - nFlowers < q.leaves && tries++ < q.leaves * 8) {
-    const p = pts[Math.floor(R() * pts.length)]
-    const a = R() * Math.PI * 2, r = 0.3 + Math.pow(R(), 1.35) * 26
-    const x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r
-    const dp = distToPathFast(x, z)
-    if (dp < 0.4) continue
-    const fp = noise2(x * 0.085 + 11.3, z * 0.085 - 4.1), fc = noise2(x * 0.085 - 27.7, z * 0.085 + 19.2)
-    const pick = R()
-    const n = fp > 0.5 && pick < 0.7 ? 'leaf_poppy' : fc > 0.5 && pick < 0.7 ? 'leaf_cosmos' : R() < 0.55 ? 'leaf_broad' : 'leaf_stem'
-    card({ s: SPR[n], x, y: heightAt(x, z), z, h: (0.26 + R() * 0.36) * (dp < 1.2 ? 0.7 : 1), bright: 0.72 + R() * 0.2, yaw: (R() - 0.5) * 1.1 })
+    const isPoppy = (cards.length - nFlowers) % 2 === 0
+    const ang = (isPoppy ? poppyStart : cosmosStart) + R() * SECTOR
+    const rad = 7 + Math.pow(R(), 0.85) * 42
+    const x = Math.cos(ang) * rad, z = Math.sin(ang) * rad
+    const zId = zoneAt(x, z)
+    if (zId !== (isPoppy ? 'poppies' : 'cosmos')) continue
+    if (edgeMargin(x, z) < 0.45) continue
+    card({ s: SPR[isPoppy ? 'leaf_poppy' : 'leaf_cosmos'], x, y: heightAt(x, z), z, h: 0.24 + R() * 0.3, bright: 0.72 + R() * 0.2, yaw: (R() - 0.5) * 1.1 })
   }
   return { cards, stems, heads }
 }
@@ -204,7 +211,7 @@ const stemFrag = /* glsl */ `
 
 /* ------------------------------------------------------------------ meshes */
 function cardMesh(cards, tex, uniforms) {
-  const base = new THREE.PlaneGeometry(1, 1, 2, 6)
+  const base = new THREE.PlaneGeometry(1, 1, 1, 3)
   base.translate(0.5, 0.5, 0)
   const g = new THREE.InstancedBufferGeometry()
   g.index = base.index
@@ -237,7 +244,7 @@ function cardMesh(cards, tex, uniforms) {
   return mesh
 }
 function stemMesh(stems, uniforms) {
-  const base = new THREE.PlaneGeometry(1, 1, 1, 10)
+  const base = new THREE.PlaneGeometry(1, 1, 1, 4)
   base.translate(0.5, 0.5, 0)
   const g = new THREE.InstancedBufferGeometry()
   g.index = base.index

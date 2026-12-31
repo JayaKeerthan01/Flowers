@@ -2,11 +2,16 @@ import { useFrame } from '@react-three/fiber'
 import { EffectComposer, Bloom, Vignette, DepthOfField } from '@react-three/postprocessing'
 import { useRef } from 'react'
 import { Terrain, Grass, SpriteFlowers, LeafSprites, SpriteScale, Sky, Clouds, SUN, FOG } from './world/Landscape'
+import GardenBorders from './world/GardenBorders'
+import SkyHeart from './world/SkyHeart'
 import { Pollen, DriftingPetals, LightRays } from './world/Atmosphere'
 import Flowers from './flowers/Flowers'
 import PhotoFlowers from './garden/PhotoFlowers'
 import Butterflies from './creatures/Butterflies'
+import Bees from './creatures/Bees'
+import Insects from './creatures/Insects'
 import Rabbits from './creatures/Rabbits'
+import CuteAnimals from './creatures/CuteAnimals'
 import CameraDirector from './camera/CameraDirector'
 import { windUniforms } from './shaders/wind'
 import { live } from './store'
@@ -21,10 +26,11 @@ import { ReelDriver, ReelCamera, updateOverlay } from './night/Reel'
 import * as THREE from 'three'
 
 const QUALITY = {
-  low: { flowers: 0.45, grass: 60000, sprites: 160000, leaves: 90000, butterflies: 14, shadows: 1024, dof: false },
-  medium: { flowers: 0.7, grass: 100000, sprites: 260000, leaves: 160000, butterflies: 18, shadows: 2048, dof: false },
-  high: { flowers: 1, grass: 140000, sprites: 380000, leaves: 240000, butterflies: 24, shadows: 2048, dof: true },
+  low: { flowers: 0.55, grass: 28000, sprites: 75000, leaves: 35000, butterflies: 14, bees: 10, dragonflies: 8, ladybugs: 10, rabbits: 8, shadows: 512, dof: false },
+  medium: { flowers: 0.85, grass: 44000, sprites: 130000, leaves: 55000, butterflies: 20, bees: 14, dragonflies: 12, ladybugs: 14, rabbits: 10, shadows: 1024, dof: false },
+  high: { flowers: 1.05, grass: 60000, sprites: 190000, leaves: 72000, butterflies: 26, bees: 18, dragonflies: 14, ladybugs: 16, rabbits: 12, shadows: 1024, dof: false },
 }
+const WANT_DOF = new URLSearchParams(window.location.search).get('dof') === '1' // ?dof=1 enables heavy bokeh DoF
 
 function Clock() {
   useFrame((_, dt) => {
@@ -72,15 +78,20 @@ export default function World({ quality = 'high' }) {
       <Sky />
       <Clouds />
       <Terrain />
-      <Grass count={REEL ? Math.round(q.grass * 0.5) : q.grass} />
+      <GardenBorders />
+      <SkyHeart height={10.2} scale={2.0} />
+      <Grass count={REEL ? Math.round(q.grass * 0.45) : q.grass} />
       {REEL && !location.search.includes('nog') && <RealGrass />}
       <LeafSprites count={q.leaves} />
       <SpriteFlowers count={q.sprites} />
-      {/* hand-built 3D species are now a supporting cast; the photo library leads */}
-      {!REEL && <Flowers density={q.flowers * 0.5} />}
+      {/* hand-built 3D flowers populate the separated Rose, Sunflower, Lilies & Other Flowers gardens */}
+      {!REEL && <Flowers density={q.flowers} />}
       <PhotoFlowers quality={quality} />
-      {!REEL && <Rabbits />}
+      {!REEL && <Rabbits count={q.rabbits} />}
+      {!REEL && <CuteAnimals />}
       {!location.search.includes('nob') && <Butterflies count={q.butterflies} />}
+      {!REEL && <Bees count={q.bees} />}
+      {!REEL && <Insects dragonflies={q.dragonflies} ladybugs={q.ladybugs} />}
       <Pollen />
       <DriftingPetals />
       <LightRays />
@@ -89,11 +100,11 @@ export default function World({ quality = 'high' }) {
       <NightFlowers />
       <Fireflies />
       {REEL && <FireflyHearts />}
-      {FX && <EffectComposer multisampling={4}>
-        {q.dof ? <DepthOfField worldFocusDistance={4.5} worldFocusRange={9} bokehScale={2.2} /> : <></>}
+      {FX && <EffectComposer multisampling={0}>
+        {WANT_DOF ? <DepthOfField worldFocusDistance={4.5} worldFocusRange={9} bokehScale={2.2} /> : <></>}
         <NightGrade />
-        <Bloom mipmapBlur luminanceThreshold={0.82} luminanceSmoothing={0.25} intensity={0.45} radius={0.65} />
-        <Vignette eskil={false} offset={0.35} darkness={0.42} />
+        <Bloom mipmapBlur luminanceThreshold={0.85} luminanceSmoothing={0.28} intensity={0.42} radius={0.6} />
+        <Vignette eskil={false} offset={0.36} darkness={0.38} />
       </EffectComposer>}
     </>
   )

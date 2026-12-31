@@ -8,7 +8,7 @@ import { SUN } from './Landscape'
 const camU = { uCam: { value: new THREE.Vector3() } }
 
 /** pollen and sunlit dust: a box of tiny motes that travels with the camera (wrapped in the shader) */
-export function Pollen({ count = 1600 }) {
+export function Pollen({ count = 900 }) {
   const pts = useMemo(() => {
     const R = rng(8), p = new Float32Array(count * 3), s = new Float32Array(count)
     for (let i = 0; i < count; i++) { p.set([R() * 30, R() * 10, R() * 30], i * 3); s[i] = R() }
@@ -38,7 +38,7 @@ export function Pollen({ count = 1600 }) {
 }
 
 /** occasional petals drifting down through the air, tumbling */
-export function DriftingPetals({ count = 160 }) {
+export function DriftingPetals({ count = 90 }) {
   const mesh = useMemo(() => {
     const g = new THREE.PlaneGeometry(0.07, 0.045, 2, 1)
     const p = g.attributes.position

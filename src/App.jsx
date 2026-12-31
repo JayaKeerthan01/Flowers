@@ -17,9 +17,9 @@ export default function App() {
       <Canvas
         frameloop={REEL ? 'never' : 'always'}
         shadows
-        dpr={[1, quality === 'low' ? 1.25 : 1.75]}
-        gl={{ preserveDrawingBuffer: REEL, antialias: false, powerPreference: 'high-performance', toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.05 }}
-        camera={{ fov: CODE ? 48 : 55, near: 0.05, far: 2000, position: [26, 46, 118] }}
+        dpr={[1, quality === 'low' ? 1.15 : quality === 'medium' ? 1.35 : 1.5]}
+        gl={{ preserveDrawingBuffer: REEL, antialias: true, powerPreference: 'high-performance', toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.04 }}
+        camera={{ fov: CODE ? 48 : 55, near: 0.1, far: 1200, position: [0, 78, 6] }}
       >
         <Suspense fallback={null}>
           <World quality={quality} />

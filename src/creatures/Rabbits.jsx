@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { heightAt, rng, PATH, distToPath } from '../world/terrain'
+import { heightAt, rng, PLAZA, SECTOR, SLICE_COUNT } from '../world/terrain'
 import { live } from '../store'
 
 const FURS = [
@@ -9,7 +9,30 @@ const FURS = [
   { fur: '#b8875a', belly: '#e8d6bf', ear: '#e0a8a0' }, // light brown
   { fur: '#8e8b88', belly: '#d8d4cf', ear: '#d8a6ac' }, // grey
   { fur: '#e6d2ac', belly: '#f7eedc', ear: '#f0b8b0' }, // cream
+  { fur: '#a06444', belly: '#e6cbb8', ear: '#dfa09c' }, // cinnamon
+  { fur: '#d4b898', belly: '#fffaf2', ear: '#f0b2ba' }, // calico
 ]
+
+const SHARED_SPHERE_GEO = new THREE.SphereGeometry(1, 10, 8)
+const SHARED_GLINT_GEO = new THREE.SphereGeometry(0.005, 5, 4)
+const RABBIT_MAT_CACHE = new Map()
+function getRabbitMats(furIdx) {
+  const k = furIdx % FURS.length
+  if (!RABBIT_MAT_CACHE.has(k)) {
+    const f = FURS[k]
+    RABBIT_MAT_CACHE.set(k, {
+      fur: new THREE.MeshStandardMaterial({ color: f.fur, roughness: 0.95 }),
+      belly: new THREE.MeshStandardMaterial({ color: f.belly, roughness: 0.95 }),
+      ear: new THREE.MeshStandardMaterial({ color: f.ear, roughness: 0.9 }),
+      eye: new THREE.MeshStandardMaterial({ color: '#120c08', roughness: 0.15, metalness: 0.1 }),
+      glint: new THREE.MeshBasicMaterial({ color: '#ffffff' }),
+      nose: new THREE.MeshStandardMaterial({ color: '#e5858f', roughness: 0.5 }),
+      tail: new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1 }),
+    })
+  }
+  return RABBIT_MAT_CACHE.get(k)
+}
+const S = (props) => <mesh castShadow geometry={SHARED_SPHERE_GEO} {...props} />
 
 /**
  * A procedurally rigged rabbit: body / head / ears / legs / tail are nested pivots animated
@@ -17,13 +40,13 @@ const FURS = [
  */
 function Rabbit({ seed, t0 }) {
   const R = useMemo(() => rng(seed * 31 + 5), [seed])
-  const fur = FURS[seed % FURS.length]
+  const M = useMemo(() => getRabbitMats(seed), [seed])
   const r = useRef({})
   const ref = (k) => (o) => (r.current[k] = o)
   const st = useMemo(() => {
-    const p = PATH.getPointAt(t0), tan = PATH.getTangentAt(t0)
-    const side = (seed % 2 ? 1 : -1) * (1.2 + R() * 3.2)
-    const x = p.x - tan.z * side, z = p.z + tan.x * side
+    const a = (seed / 12) * Math.PI * 2 + (R() - 0.5) * 0.25
+    const rad = seed % 3 === 0 ? 2.4 + R() * (PLAZA.r - 3.2) : 8 + R() * 19
+    const x = Math.cos(a) * rad, z = Math.sin(a) * rad
     return {
       x, z, yaw: R() * Math.PI * 2, state: 'sit', timer: 1 + R() * 3, hops: 0, hopT: 0,
       from: new THREE.Vector2(x, z), to: new THREE.Vector2(x, z), goal: new THREE.Vector2(x, z),
@@ -33,32 +56,16 @@ function Rabbit({ seed, t0 }) {
   }, [seed, t0, R])
 
   const pickGoal = () => {
-    // sometimes slip behind a dense clump of tall flowers (away from the viewer) to hide
-    if (R() < 0.3) {
-      let best = null, bd = 6
-      const heads = live.flowerHeads
-      for (let i = 0; i < 300 && heads.length; i++) {
-        const h = heads[Math.floor(R() * heads.length)]
-        if (h.type !== 'sunflower' && h.type !== 'cosmos' && h.type !== 'lavender' && h.type !== 'iris') continue
-        const d = Math.hypot(h.x - st.x, h.z - st.z)
-        if (d < bd && d > 1) { bd = d; best = h }
-      }
-      if (best) {
-        st.hiding = true
-        st.goal.set(best.x, best.z - 0.6) // just beyond the clump, as seen from the path
-        return
-      }
-    }
     st.hiding = false
-    // otherwise hop between flowers, often out onto the open path where they are easy to see
     let gx, gz
-    if (R() < 0.4) {
-      const p = PATH.getPointAt(Math.min(1, Math.max(0, st.t0 + (R() - 0.5) * 0.03)))
-      gx = p.x + (R() - 0.5) * 0.8; gz = p.z + (R() - 0.5) * 2
+    if (R() < 0.45) {
+      const a = Math.floor(R() * SLICE_COUNT) * SECTOR
+      const rad = 2.2 + R() * 24
+      gx = Math.cos(a) * rad; gz = Math.sin(a) * rad
     } else {
-      const a = R() * Math.PI * 2, d = 1.5 + R() * 3.5
+      const a = R() * Math.PI * 2, d = 1.6 + R() * 4.2
       gx = st.home.x + Math.cos(a) * d; gz = st.home.y + Math.sin(a) * d
-      if (distToPath(gx, gz) > 6) { gx = st.home.x; gz = st.home.y }
+      if (Math.hypot(gx, gz) > 30) { gx = st.home.x; gz = st.home.y }
     }
     st.goal.set(gx, gz)
   }
@@ -154,17 +161,6 @@ function Rabbit({ seed, t0 }) {
     o.tail.rotation.x = Math.sin(t * 6 + seed) * 0.08
   })
 
-  const M = useMemo(() => ({
-    fur: new THREE.MeshStandardMaterial({ color: fur.fur, roughness: 0.95 }),
-    belly: new THREE.MeshStandardMaterial({ color: fur.belly, roughness: 0.95 }),
-    ear: new THREE.MeshStandardMaterial({ color: fur.ear, roughness: 0.9 }),
-    eye: new THREE.MeshStandardMaterial({ color: '#120c08', roughness: 0.15, metalness: 0.1 }),
-    glint: new THREE.MeshBasicMaterial({ color: '#ffffff' }),
-    nose: new THREE.MeshStandardMaterial({ color: '#e5858f', roughness: 0.5 }),
-    tail: new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1 }),
-  }), [fur])
-  const S = (props) => <mesh castShadow {...props}><sphereGeometry args={[1, 16, 12]} /></mesh>
-
   return (
     <group ref={ref('root')} scale={st.scale}>
       <group ref={ref('body')} position={[0, 0.02, 0]}>
@@ -197,7 +193,7 @@ function Rabbit({ seed, t0 }) {
           {[1, -1].map((s) => (
             <group key={s} position={[s * 0.062, 0.022, 0.06]}>
               <S material={M.eye} scale={0.022} />
-              <mesh position={[s * 0.004, 0.009, 0.016]} material={M.glint}><sphereGeometry args={[0.005, 6, 4]} /></mesh>
+              <mesh position={[s * 0.004, 0.009, 0.016]} geometry={SHARED_GLINT_GEO} material={M.glint} />
             </group>
           ))}
           {/* ears pivot at the skull */}
@@ -215,6 +211,6 @@ function Rabbit({ seed, t0 }) {
   )
 }
 
-export default function Rabbits({ count = 9 }) {
+export default function Rabbits({ count = 12 }) {
   return Array.from({ length: count }, (_, i) => <Rabbit key={i} seed={i + 1} t0={0.04 + (i / count) * 0.9} />)
 }

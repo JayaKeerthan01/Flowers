@@ -133,18 +133,74 @@ export const SPECIES = {
     },
   },
   rose: {
-    name: 'Garden rose', latin: 'Rosa × centifolia', weight: 0.7, scale: [0.85, 1.15], tints: ['#ffffff', '#ffe0ea', '#ffd0dc'],
+    name: 'Garden rose', latin: 'Rosa × centifolia', weight: 1.0, scale: [0.95, 1.32],
+    tints: ['#c91f3f', '#e0284e', '#a81432', '#f26a92', '#ff8fb3', '#ffd4e2', '#fff0f4'],
     build() {
-      const h = 0.85, b = new Builder(h), c = top(h, 0.03, 0.03)
-      b.tube(stemCurve(h, 0.03, 0.03), 0.014, 0.011, C('#3f7a2a'))
-      for (const [y, a] of [[0.3, 0.4], [0.5, 2.6], [0.66, 4.4]]) b.leaf(V(0.01, y, 0), V(Math.cos(a), 0.45, Math.sin(a)), 0.13, 0.045, C('#2f6e26'), 0.2, 0.25)
-      for (let i = 0; i < 5; i++) b.petal(c.clone().add(V(0, -0.05, 0)), i * 1.257 + 0.3, -0.25, 0.06, 0.02, C('#3f7a2a'), { cup: 0.2, dark: 0.8, segU: 2, segV: 2 })
-      const pink = C('#f07a9e')
-      const rings = [[3, 1.35, 0.05, 0.05, 0.03], [5, 1.05, 0.07, 0.06, 0.015], [6, 0.7, 0.09, 0.075, 0.0], [7, 0.35, 0.105, 0.085, -0.012]]
+      const h = 0.88, b = new Builder(h), c = top(h, 0.03, 0.03)
+      b.tube(stemCurve(h, 0.03, 0.03), 0.015, 0.011, C('#3a7026'), 5, 5)
+      for (const [y, a] of [[0.28, 0.4], [0.46, 2.5], [0.64, 4.5]]) b.leaf(V(0.01, y, 0), V(Math.cos(a), 0.42, Math.sin(a)), 0.15, 0.052, C('#2b6322'), 0.22, 0.25)
+      for (let i = 0; i < 5; i++) b.petal(c.clone().add(V(0, -0.05, 0)), i * 1.257 + 0.3, -0.25, 0.068, 0.024, C('#3a7026'), { cup: 0.2, dark: 0.8, segU: 2, segV: 2 })
+      const base = C('#f5e8ed')
+      const rings = [[3, 1.35, 0.055, 0.055, 0.032], [5, 1.05, 0.078, 0.068, 0.016], [6, 0.68, 0.1, 0.085, 0.0], [7, 0.32, 0.118, 0.096, -0.014]]
       rings.forEach(([n, tilt, len, wid, dy], r) => {
         for (let i = 0; i < n; i++)
-          b.petal(c.clone().add(V(0, dy, 0)), (i / n) * Math.PI * 2 + r * 0.7, tilt, len, wid, pink, { cup: 0.9 - r * 0.12, curl: -0.3 + r * 0.25, dark: 0.5 + r * 0.06, segU: 4, segV: 3, shape: (u) => Math.sqrt(Math.max(0, 1 - Math.pow(2 * u - 1, 2))) })
+          b.petal(c.clone().add(V(0, dy, 0)), (i / n) * Math.PI * 2 + r * 0.72, tilt, len, wid, base, { cup: 0.9 - r * 0.12, curl: -0.3 + r * 0.26, dark: 0.48 + r * 0.08, segU: 3, segV: 2, shape: (u) => Math.sqrt(Math.max(0, 1 - Math.pow(2 * u - 1, 2))) })
       })
+      return b.build()
+    },
+  },
+  lily: {
+    name: 'Stargazer lily', latin: 'Lilium orientalis', weight: 1.0, scale: [0.95, 1.3],
+    tints: ['#ffffff', '#fff7fa', '#f8b2ce', '#e6639e', '#ffbe9c', '#fff2be'],
+    build() {
+      const h = 1.02, b = new Builder(h), c = top(h, 0.04, 0.02)
+      const curve = stemCurve(h, 0.04, 0.02)
+      b.tube(curve, 0.014, 0.01, C('#3c7a2e'), 5, 5)
+      // glossy lance-shaped lily leaves spiraling up the stem
+      for (let i = 0; i < 6; i++) {
+        const y = 0.12 + i * 0.12, a = i * 2.15
+        b.leaf(V(0.015, y, 0), V(Math.cos(a), 0.75, Math.sin(a)), 0.26 - i * 0.018, 0.038, C('#2e6c25'), 0.35, 0.45)
+      }
+      // slight natural forward tilt of the lily trumpet
+      const sub = new Builder(h)
+      const petalBase = C('#faf6f8')
+      // 3 outer tepals + 3 inner wider tepals, arched gracefully outward
+      for (let r = 0; r < 2; r++) {
+        for (let i = 0; i < 3; i++) {
+          const th = (i / 3) * Math.PI * 2 + r * (Math.PI / 3)
+          sub.petal(c.clone().add(V(0, r * 0.006, 0)), th, 0.78 - r * 0.08, 0.175 + r * 0.012, 0.056 + r * 0.01, petalBase, {
+            cup: -0.18,
+            curl: -0.95,
+            dark: 0.62,
+            segU: 5,
+            segV: 3,
+            shape: (u) => Math.sin(Math.PI * Math.pow(u, 0.68)) * (1 - 0.18 * u),
+          })
+        }
+      }
+      // throat & 6 slender golden-anther stamens
+      sub.dome(c.clone().add(V(0, 0.006, 0)), 0.018, 0.022, C('#b9d45a'), 4)
+      for (let i = 0; i < 6; i++) {
+        const th = (i / 6) * Math.PI * 2 + 0.25
+        const st = new THREE.CatmullRomCurve3([
+          c.clone().add(V(0, 0.01, 0)),
+          c.clone().add(V(Math.cos(th) * 0.045, 0.075, Math.sin(th) * 0.045)),
+          c.clone().add(V(Math.cos(th) * 0.078, 0.115, Math.sin(th) * 0.078)),
+        ])
+        sub.tube(st, 0.003, 0.002, C('#eef2c8'), 3, 3)
+        sub.blob(c.clone().add(V(Math.cos(th) * 0.082, 0.118, Math.sin(th) * 0.082)), 0.008, 0.016, 0.008, C('#d96e26'), false, 3)
+      }
+      // gently face the lily slightly outward/upward
+      const face = (p) => p.clone().sub(c).applyAxisAngle(V(1, 0, 0), 0.35).add(c)
+      for (let i = 0; i < sub.pos.length; i += 3) {
+        const p = face(V(sub.pos[i], sub.pos[i + 1], sub.pos[i + 2]))
+        b.pos.push(p.x, p.y, p.z)
+      }
+      const off = b.k.length
+      b.col.push(...sub.col)
+      b.k.push(...sub.k.map(() => 1))
+      b.pet.push(...sub.pet)
+      b.idx.push(...sub.idx.map((i) => i + off))
       return b.build()
     },
   },
@@ -236,22 +292,21 @@ export const SPECIES = {
     },
   },
   sunflower: {
-    name: 'Sunflower', latin: 'Helianthus annuus', weight: 0.55, scale: [0.9, 1.15], tints: ['#ffffff', '#ffe6a0'],
+    name: 'Sunflower', latin: 'Helianthus annuus', weight: 1.0, scale: [0.95, 1.28], tints: ['#ffc928', '#ffb000', '#ffe066', '#ffd230'],
     build() {
-      const h = 1.45, b = new Builder(h)
+      const h = 1.48, b = new Builder(h)
       const curve = new THREE.CatmullRomCurve3([V(0, 0, 0), V(0.03, h * 0.5, 0.02), V(0.06, h * 0.9, 0.06), V(0.05, h, 0.12)])
-      b.tube(curve, 0.022, 0.016, C('#4f8a2c'), 6, 7)
-      for (const [y, a] of [[0.35, 0.3], [0.55, 2.5], [0.75, 4.6], [0.95, 1.4]]) b.leaf(V(0.02, y, 0.01), V(Math.cos(a), 0.35, Math.sin(a)), 0.26, 0.1, C('#3f7f2a'), 0.25, 0.35)
-      // the head faces the viewer side, tilted forward
+      b.tube(curve, 0.024, 0.017, C('#4a8529'), 5, 6)
+      for (const [y, a] of [[0.35, 0.3], [0.58, 2.5], [0.8, 4.6], [1.0, 1.4]]) b.leaf(V(0.02, y, 0.01), V(Math.cos(a), 0.35, Math.sin(a)), 0.28, 0.11, C('#3b7a27'), 0.25, 0.35)
+      // the head faces toward the walkway/sunlight, tilted generously forward
       const c = V(0.05, h, 0.14)
-      const face = (p) => p.clone().sub(c).applyAxisAngle(V(1, 0, 0), 1.15).add(c)
-      const yellow = C('#ffc21a')
+      const face = (p) => p.clone().sub(c).applyAxisAngle(V(1, 0, 0), 1.1).add(c)
+      const yellow = C('#fff6d6')
       const sub = new Builder(h)
-      for (let r = 0; r < 2; r++) for (let i = 0; i < 18; i++)
-        sub.petal(c, (i / 18) * Math.PI * 2 + r * 0.17, 0.05 + r * 0.25, 0.1 - r * 0.012, 0.022, yellow, { cup: 0.25, curl: -0.15, dark: 0.7, segU: 3, segV: 2 })
-      sub.dome(c.clone().add(V(0, -0.005, 0)), 0.055, 0.02, C('#3a2210'), 7)
-      sub.dome(c.clone().add(V(0, 0.002, 0)), 0.03, 0.022, C('#5a3a12'), 5)
-      // tilt the whole head toward the viewer
+      for (let r = 0; r < 2; r++) for (let i = 0; i < 16; i++)
+        sub.petal(c, (i / 16) * Math.PI * 2 + r * 0.195, 0.05 + r * 0.24, 0.115 - r * 0.014, 0.026, yellow, { cup: 0.22, curl: -0.15, dark: 0.72, segU: 2, segV: 2 })
+      sub.dome(c.clone().add(V(0, -0.005, 0)), 0.062, 0.024, C('#361f0e'), 6)
+      sub.dome(c.clone().add(V(0, 0.004, 0)), 0.034, 0.024, C('#5c3812'), 4)
       for (let i = 0; i < sub.pos.length; i += 3) {
         const p = face(V(sub.pos[i], sub.pos[i + 1], sub.pos[i + 2]))
         b.pos.push(p.x, p.y, p.z)

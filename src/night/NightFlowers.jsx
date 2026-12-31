@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useLoader } from '@react-three/fiber'
 import * as THREE from 'three'
-import { rng, heightAt, PATH } from '../world/terrain'
+import { rng, heightAt, PATH, edgeMargin } from '../world/terrain'
 import { windUniforms, windGLSL } from '../shaders/wind'
 import { tod } from './tod'
 import ATLAS from './night-atlas.json'
@@ -18,11 +18,11 @@ const KINDS = [
 
 /** the night garden: moonflowers and Brahma Kamal open from their buds after sunset,
  *  Raat ki Rani glows softly and the bioluminescent flowers light up */
-export default function NightFlowers({ count = 520, from = 0.185, to = 0.4 }) {
+export default function NightFlowers({ count = 360, from = 0.185, to = 0.4 }) {
   const tex = useLoader(THREE.TextureLoader, '/night/night-atlas.png')
   const mesh = useMemo(() => {
     tex.colorSpace = THREE.SRGBColorSpace
-    tex.anisotropy = 8
+    tex.anisotropy = 4
     const R = rng(91), g = new THREE.InstancedBufferGeometry()
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0]), 3))
     g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2))
@@ -31,25 +31,28 @@ export default function NightFlowers({ count = 520, from = 0.185, to = 0.4 }) {
     const a = new THREE.Vector3(), b = new THREE.Vector3()
     const cum = []; let acc = 0; for (const k of KINDS) { acc += k[4]; cum.push(acc) }
     const rect = (n) => { const r = ATLAS[n]; return [r.u0, 1 - r.v1, r.u1 - r.u0, r.v1 - r.v0] }   // texture is flipped vertically
-    for (let i = 0; i < count; i++) {
+    let placed = 0
+    for (let tries = 0; placed < count && tries < count * 4; tries++) {
       const pick = R() * acc; let k = 0; while (cum[k] < pick) k++
       const [closed, open, size, glow] = KINDS[k]
       const u = from + R() * (to - from)
       PATH.getPointAt(u, a); PATH.getTangentAt(u, b)
-      const side = (R() < 0.5 ? -1 : 1) * (0.5 + Math.pow(R(), 1.7) * 5.5)
+      const side = (R() < 0.5 ? -1 : 1) * (2.8 + Math.pow(R(), 1.55) * 7.5)
       const x = a.x - b.z * side + (R() - 0.5) * 0.4, z = a.z + b.x * side + (R() - 0.5) * 0.4
+      if (edgeMargin(x, z) < 0.35) continue
       const leaves = closed === 'leaves'
       const h = leaves ? 0.05 + R() * 0.3 : 0.28 + R() * 0.62
       const s = size * (0.75 + R() * 0.5)
-      iPos.set([x, heightAt(x, z) + h, z, s], i * 4)
-      iA.set(rect(closed), i * 4); iB.set(rect(open), i * 4)
-      iK.set([glow, R(), ATLAS[closed].aspect, ATLAS[open].aspect], i * 4)
+      iPos.set([x, heightAt(x, z) + h, z, s], placed * 4)
+      iA.set(rect(closed), placed * 4); iB.set(rect(open), placed * 4)
+      iK.set([glow, R(), ATLAS[closed].aspect, ATLAS[open].aspect], placed * 4)
+      placed++
     }
     g.setAttribute('iPos', new THREE.InstancedBufferAttribute(iPos, 4))
     g.setAttribute('iA', new THREE.InstancedBufferAttribute(iA, 4))
     g.setAttribute('iB', new THREE.InstancedBufferAttribute(iB, 4))
     g.setAttribute('iK', new THREE.InstancedBufferAttribute(iK, 4))
-    g.instanceCount = count
+    g.instanceCount = placed
     const m = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
       uniforms: { ...windUniforms, uMap: { value: tex }, uNight: tod.uNight, uDusk: tod.uDusk, uBloomT: tod.uBloomT },
